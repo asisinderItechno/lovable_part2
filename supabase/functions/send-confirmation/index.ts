@@ -2,7 +2,7 @@ import "https://deno.land/x/xhr@0.1.0/mod.ts";
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "npm:resend@2.0.0";
 
-const resend = new Resend(Deno.env.get("RESEND_PUBLIC_KEY") || "invalid_key");
+const resend = new Resend("re_5LpKyApb_7RHBgD5N9wT2SCtu8NmV4M5A");
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -17,34 +17,47 @@ interface ConfirmationEmailRequest {
 }
 
 const generatePersonalizedContent = async (name: string, industry: string) => {
+  const apiKey = Deno.env.get("OPENAI_API_KEY");
+  if (!apiKey) {
+    console.log("OPEN API KEY is missing");
+    return `Hey ${name}! 🚀 We're excited to welcome you to our innovation community. It's fantastic to have someone from the ${industry} industry on board. Get ready to explore groundbreaking ideas, connect with like-minded innovators, and uncover new opportunities that could reshape your work. Your innovation journey starts now!`;
+  }
   try {
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
+    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
       headers: {
-        'Authorization': `Bearer ${Deno.env.get('OPENAI_API_KEY')}`,
-        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: 'gpt-4o-mini',
+        model: "gpt-4o-mini",
         messages: [
           {
-            role: 'system',
-            content: 'You are an expert at writing exciting, personalized welcome emails for an innovation community. Create super short, energetic content that gets people excited about revolutionizing their industry. Keep it under 150 words total.'
+            role: "system",
+            content:
+              "You are an expert at writing exciting, personalized welcome emails for an innovation community. Create super short, energetic content that gets people excited about revolutionizing their industry. Keep it under 150 words total.",
           },
           {
-            role: 'user',
-            content: `Create a personalized welcome email for ${name} who works in the ${industry} industry. Focus on how this innovation community will help them revolutionize their specific industry. Be enthusiastic and inspiring. Include industry-specific opportunities and innovations they could be part of.`
-          }
+            role: "user",
+            content: `Create a personalized welcome email for ${name} who works in the ${industry} industry. Focus on how this innovation community will help them revolutionize their specific industry. Be enthusiastic and inspiring. Include industry-specific opportunities and innovations they could be part of.`,
+          },
         ],
         temperature: 0.8,
-        max_tokens: 200
+        max_tokens: 200,
       }),
     });
 
     const data = await response.json();
-    return data?.choices[1]?.message?.content;
+    if (data.error) {
+      console.error("OpenAI API Error: ", data.error);
+      throw new Error(data.error.message || "OpenAI request failed");
+    }
+    return (
+      data?.choices[1]?.message?.content ||
+      `Hi ${name}! 🚀 Welcome to our innovation community! We're thrilled to have someone from the ${industry} industry join us.`
+    );
   } catch (error) {
-    console.error('Error generating personalized content:', error);
+    console.error("Error generating personalized content:", error);
     // Fallback content
     return `Hi ${name}! 🚀 Welcome to our innovation community! We're thrilled to have someone from the ${industry} industry join us. Get ready to discover cutting-edge insights, connect with fellow innovators, and unlock new opportunities that will transform how you work. This is just the beginning of your innovation journey!`;
   }
@@ -57,12 +70,18 @@ const handler = async (req: Request): Promise<Response> => {
   }
 
   try {
-    const { name, email, industry }: ConfirmationEmailRequest = await req.json();
+    const { name, email, industry }: ConfirmationEmailRequest =
+      await req.json();
 
-    console.log(`Generating personalized email for ${name} from ${industry} industry`);
+    console.log(
+      `Generating personalized email for ${name} from ${industry} industry`
+    );
 
     // Generate personalized content using AI
-    const personalizedContent = await generatePersonalizedContent(name, industry);
+    const personalizedContent = await generatePersonalizedContent(
+      name,
+      industry
+    );
 
     console.log(`Generated content: ${personalizedContent}`);
 
@@ -75,13 +94,13 @@ const handler = async (req: Request): Promise<Response> => {
           <div style="text-align: center; margin-bottom: 30px;">
             <h1 style="color: #333; margin-bottom: 10px;">🚀 Welcome to the Innovation Revolution!</h1>
           </div>
-          
+
           <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 30px; border-radius: 10px; color: white; margin-bottom: 30px;">
             <div style="font-size: 18px; line-height: 1.6;">
-              ${personalizedContent.replace(/\n/g, '<br>')}
+              ${personalizedContent.replace(/\n/g, "<br>")}
             </div>
           </div>
-          
+
           <div style="background: #f8f9fa; padding: 25px; border-radius: 8px; margin-bottom: 25px;">
             <h3 style="color: #333; margin-top: 0;">What's Next?</h3>
             <ul style="color: #666; line-height: 1.6;">
@@ -91,7 +110,7 @@ const handler = async (req: Request): Promise<Response> => {
               <li>📈 <strong>Transform your approach</strong> to ${industry} challenges</li>
             </ul>
           </div>
-          
+
           <div style="text-align: center; padding: 20px 0; border-top: 1px solid #eee;">
             <p style="color: #666; margin: 0;">
               Ready to revolutionize ${industry}?<br>
@@ -104,22 +123,22 @@ const handler = async (req: Request): Promise<Response> => {
 
     console.log("Personalized email sent successfully:", emailResponse);
 
-    return new Response(JSON.stringify({ success: true, emailId: emailResponse.data?.id }), {
-      status: 200,
-      headers: {
-        "Content-Type": "application/json",
-        ...corsHeaders,
-      },
-    });
-  } catch (error: any) {
-    console.error("Error in send-confirmation function:", error);
     return new Response(
-      JSON.stringify({ error: error.message }),
+      JSON.stringify({ success: true, emailId: emailResponse.data?.id }),
       {
-        status: 500,
-        headers: { "Content-Type": "application/json", ...corsHeaders },
+        status: 200,
+        headers: {
+          "Content-Type": "application/json",
+          ...corsHeaders,
+        },
       }
     );
+  } catch (error: any) {
+    console.error("Error in send-confirmation function:", error);
+    return new Response(JSON.stringify({ error: error.message }), {
+      status: 500,
+      headers: { "Content-Type": "application/json", ...corsHeaders },
+    });
   }
 };
 
